@@ -411,7 +411,7 @@ def runtime_identity():
 def ensure_runtime():
     try:
         return runtime_metadata()
-    except (OSError, urllib.error.URLError, json.JSONDecodeError):
+    except (OSError, urllib.error.URLError, json.JSONDecodeError, UnicodeDecodeError):
         with socket.socket() as connection:
             connection.settimeout(1)
             require(connection.connect_ex((RUNTIME_HOST, RUNTIME_PORT)) != 0,

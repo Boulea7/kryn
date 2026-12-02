@@ -27,10 +27,12 @@ import native_client
 class SetupChecks(unittest.TestCase):
     def test_non_json_runtime_reports_occupied_port(self):
         class DevelopmentServer(BaseHTTPRequestHandler):
+            body = b""
+
             def do_GET(self):
                 self.send_response(200)
                 self.end_headers()
-                self.wfile.write(b"<html><title>Development server</title></html>")
+                self.wfile.write(self.body)
 
             def log_message(self, format, *args):
                 pass
@@ -43,8 +45,11 @@ class SetupChecks(unittest.TestCase):
                 with patch.object(localai, "RUNTIME_PORT", port), \
                      patch.object(localai, "RUNTIME", f"http://127.0.0.1:{port}"), \
                      patch.object(localai, "runtime_command") as command:
-                    with self.assertRaisesRegex(RuntimeError, f"Port {port}.*lsof -nP -iTCP:{port} -sTCP:LISTEN"):
-                        localai.ensure_runtime()
+                    for body in (b"<html><title>Development server</title></html>",
+                                 b"<html><title>Caf\xe9</title></html>"):
+                        DevelopmentServer.body = body
+                        with self.assertRaisesRegex(RuntimeError, f"Port {port}.*lsof -nP -iTCP:{port} -sTCP:LISTEN"):
+                            localai.ensure_runtime()
                     command.assert_not_called()
             finally:
                 server.shutdown()
@@ -177,6 +182,16 @@ class SetupChecks(unittest.TestCase):
         self.assertEqual((self.root / ".local/bin/localai").read_text(), release["launcher"])
         config_file = install_root / "xdg/config/opencode/opencode.json"
         original_config = config_file.read_text()
+        other_profile = self.root / "different-port.json"
+        other_profile.write_text(setup.encode(dict(profile, runtime_port=17892)))
+        manifest_path = install_root / "client/deployment.json"
+        original_receipt = manifest_path.read_bytes()
+        with patch.object(Path, "home", return_value=self.root), \
+             patch.object(sys, "argv", ["deploy_client.py", "--apply", "--profile", str(other_profile)]), \
+             self.assertRaisesRegex(RuntimeError, "endpoint disagrees"):
+            deploy_client.main()
+        self.assertEqual(manifest_path.read_bytes(), original_receipt)
+        self.assertEqual(config_file.read_text(), original_config)
         mismatched = json.loads(original_config)
         next(item for item in mismatched["plugins"] if isinstance(item, dict))["package"] = str(install_root / "plugins/previous")
         config_file.write_text(setup.encode(mismatched))

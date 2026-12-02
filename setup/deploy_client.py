@@ -17,6 +17,7 @@ import subprocess
 import sys
 
 import setup
+from native_client import LEGACY_RUNTIME_PORT, configured_runtime, runtime_url
 
 
 def sha(data):
@@ -53,11 +54,15 @@ def main():
     config = json.loads(config_path.read_text()) if config_path.is_file() else {}
     if not args.plan_json and config.get("providers", {}).get("local", {}).get("models", {}).get("qwen", {}).get("modelID") != model:
         raise RuntimeError("Owned OpenCode config disagrees with the chosen profile")
+    endpoint = runtime_url(setup.runtime_port(profile))
     plugin_dir = setup.plugin_directory(root)
     if not args.plan_json:
-        configured = [item.get("package") for item in config.get("plugins", []) if isinstance(item, dict)]
-        if configured != [str(plugin_dir)]:
+        plugins = [item for item in config.get("plugins", []) if isinstance(item, dict)]
+        if [item.get("package") for item in plugins] != [str(plugin_dir)]:
             raise RuntimeError("Owned OpenCode plugin reference differs from this client; use the verified package installer for an unchanged older config, or review and restore a customized config before retrying")
+        plugin_endpoint = plugins[0].get("options", {}).get("inferenceBaseURL", runtime_url(LEGACY_RUNTIME_PORT) + "/v1")
+        if configured_runtime(config) != endpoint or plugin_endpoint != endpoint + "/v1":
+            raise RuntimeError("Owned OpenCode endpoint disagrees with the chosen profile")
     marker = root / profile["model_parent"] / model / ".localai-download.json"
     setup.check_destination(marker, setup.encode({key: profile[key] for key in ("repository", "revision")}))
     if not marker.is_file():
