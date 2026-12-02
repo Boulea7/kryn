@@ -66,17 +66,13 @@ def main():
              "setup/opencode.template.json", "setup/AGENTS.md"]
     contents = {name: (source / name).read_bytes() for name in names}
     contents.update({"plugin/" + name: data for name, data in setup.plugin_files().items()})
-    contents["tools/native_client.py"] = pin_constant(contents["tools/native_client.py"], "MODEL_ID", model)
+    for name, value in (("MODEL_ID", model), ("RUNTIME_PORT", setup.runtime_port(profile))):
+        contents["tools/native_client.py"] = pin_constant(contents["tools/native_client.py"], name, value)
     for name, value in (("REVISION", profile["revision"]), ("REPOSITORY", profile["repository"]),
                         ("MODEL_PARENT", profile["model_parent"]), ("MEMORY_GIB", profile["memory_gib"]),
                         ("SERVER_CONTEXT", setup.model_settings(profile)["models"][model]["max_context_window"])):
         contents["tools/localai.py"] = pin_constant(contents["tools/localai.py"], name, value)
-    template = json.loads(contents["setup/opencode.template.json"])
-    template["providers"]["local"]["models"]["qwen"].update(modelID=model, name=model)
-    for item in template["plugins"]:
-        if isinstance(item, dict):
-            item["options"]["modelID"] = model
-    contents["setup/opencode.template.json"] = setup.encode(template).encode()
+    contents["setup/opencode.template.json"] = setup.encode(setup.profile_template(profile)).encode()
     contents["setup/install-profile.json"] = setup.encode(profile).encode()
     contents["setup/runtime-profile.json"] = setup.encode({"global": setup.runtime_settings(root, profile),
                                                            "model": setup.model_settings(profile)}).encode()

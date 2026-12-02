@@ -26,6 +26,7 @@ import time
 import uuid
 
 import improvement as state
+from native_client import RUNTIME, RUNTIME_HOST, RUNTIME_PORT
 
 POLICY = {
     "version": "learning-2026-09-20.4", "idle_seconds": 120, "day_seconds": 600,
@@ -475,7 +476,7 @@ class InferenceRelay:
                         owner.records.append({"model": owner.model, "max_tokens": tokens, "started": time.time(),
                                               "numeric": numeric, "thinking": value.get("chat_template_kwargs", {}),
                                               "tool_count": len(value.get("tools", [])), "tool_schema_sha256": digest(value.get("tools", []))})
-                    conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=2)
+                    conn = http.client.HTTPConnection(RUNTIME_HOST, RUNTIME_PORT, timeout=2)
                     owner.connections.add(conn)
                     conn.connect()
                     if owner.cancelled.is_set(): return
@@ -595,7 +596,7 @@ def settle_background(server, root_id, workspace, relay, *, interrupt=False):
     quiet = 0
     while time.monotonic() < deadline:
         active = call("GET", "/api/session/active")["data"]
-        connection = http.client.HTTPConnection("127.0.0.1", 8000, timeout=min(2, max(.1, deadline - time.monotonic())))
+        connection = http.client.HTTPConnection(RUNTIME_HOST, RUNTIME_PORT, timeout=min(2, max(.1, deadline - time.monotonic())))
         try:
             connection.request("GET", "/api/status")
             response = connection.getresponse()
@@ -724,7 +725,7 @@ def _native_turn(directory, config, workspace, prompt, champion, seconds, *, ref
         state._write_new(logs / "requested-config.json", effective)
         for n in range(3):
             if foreground_requested(directory): raise RuntimeError("Background preflight yielded")
-            sample = resources("http://127.0.0.1:8000")
+            sample = resources(RUNTIME)
             samples.append(sample)
             if guard.check(sample) or sample.get("pressure_level") != 1:
                 raise RuntimeError("Learning resource preflight failed")
@@ -748,7 +749,7 @@ def _native_turn(directory, config, workspace, prompt, champion, seconds, *, ref
                         result["reason"] = "foreground_yield" if foreground_requested(directory) else "timeout"
                         interrupted = True; break
                     if now >= next_sample:
-                        sample = resources("http://127.0.0.1:8000"); samples.append(sample)
+                        sample = resources(RUNTIME); samples.append(sample)
                         if guard.check(sample):
                             result["reason"] = "resource_guard"; interrupted = True; break
                         next_sample = now + 2
